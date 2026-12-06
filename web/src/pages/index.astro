@@ -1,0 +1,409 @@
+---
+import Layout from '../layouts/Layout.astro';
+import dashboardData from '../data/dashboard.json';
+
+interface Observation {
+  observation_date: string;
+  release_date: string;
+  value: number | null;
+  revision_status: string;
+  revision_number: number;
+  retrieved_at?: string;
+}
+
+interface Series {
+  series_id: string;
+  title: string;
+  source: string;
+  frequency: string;
+  unit: string;
+  seasonal_adjustment: string;
+  human_question: string;
+  plain_description: string;
+  known_limitations: string;
+  source_url: string;
+  last_retrieved_at?: string | null;
+  latest: Observation | null;
+  revision_count: number;
+  observations: Observation[];
+}
+
+const seriesList = dashboardData.series as Series[];
+const u3 = seriesList.find((s) => s.series_id === 'LNS14000000');
+const u6 = seriesList.find((s) => s.series_id === 'LNS13327709');
+
+const formatObsMonth = (isoDate: string): string => {
+  const [year, month] = isoDate.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+};
+
+const formatGeneratedAt = (isoTs: string): string => {
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(isoTs));
+};
+
+const blsRetrievedAt =
+  (dashboardData as { bls_retrieved_at?: string | null }).bls_retrieved_at ??
+  u3?.last_retrieved_at ??
+  u6?.last_retrieved_at ??
+  dashboardData.generated_at;
+
+const chartLabels = (u3?.observations ?? u6?.observations ?? []).map((o) =>
+  formatObsMonth(o.observation_date)
+);
+
+const chartPayload = {
+  labels: chartLabels,
+  u3Values: (u3?.observations ?? []).map((o) => o.value),
+  u6Values: (u6?.observations ?? []).map((o) => o.value),
+};
+---
+
+<Layout title="US Economic Well-Being Dashboard">
+  <div class="page">
+    <header class="site-header">
+      <p class="eyebrow">US National Economic Well-Being · Thin Vertical Slice</p>
+      <h1>Beyond Headline Unemployment</h1>
+      <p class="lede">
+        Official unemployment (U-3) only counts people who are jobless, immediately available, and
+        actively searched in the past four weeks. Comparing it alongside broader underutilization
+        (U-6) is the first step toward an honest picture of who wants work.
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="question-work">
+        <h2 id="question-work" class="section-heading">
+          Can people who want work find it?
+        </h2>
+
+        <div class="cards">
+          {[u3, u6]
+            .filter((s): s is Series => Boolean(s))
+            .map((series) => (
+              <article class="card">
+                <div class="card-meta">
+                  <span class="badge">
+                    {series.latest ? formatObsMonth(series.latest.observation_date) : 'No data'} ·{' '}
+                    {series.frequency} · {series.seasonal_adjustment}
+                  </span>
+                  {series.latest && (
+                    <span class="status-tag" data-status={series.latest.revision_status}>
+                      {series.latest.revision_status}
+                    </span>
+                  )}
+                </div>
+
+                <h3>{series.title}</h3>
+
+                <p class="metric-value">
+                  {series.latest?.value !== null && series.latest?.value !== undefined
+                    ? `${series.latest.value.toFixed(1)}%`
+                    : 'Unavailable'}
+                </p>
+
+                <p class="description">{series.plain_description}</p>
+
+                <details class="honesty-note">
+                  <summary>What this measures &amp; what it misses</summary>
+                  <p>{series.known_limitations}</p>
+                  <p class="source-line">
+                    Source:{' '}
+                    <a href={series.source_url} target="_blank" rel="noreferrer">
+                      {series.source} ({series.series_id})
+                    </a>
+                    {series.last_retrieved_at && (
+                      <span> · Retrieved {formatGeneratedAt(series.last_retrieved_at)} UTC</span>
+                    )}
+                    {series.revision_count > 0 && (
+                      <span> · {series.revision_count} historical revision(s) tracked</span>
+                    )}
+                  </p>
+                </details>
+              </article>
+            ))}
+        </div>
+
+        <figure class="chart-figure">
+          <div class="chart-wrapper">
+            <canvas
+              id="unemployment-chart"
+              aria-label="Line chart comparing Official Unemployment Rate (U-3) and Broad Labor Underutilization Rate (U-6) over time."
+            ></canvas>
+          </div>
+          <figcaption class="chart-caption">
+            Monthly seasonally adjusted rates (%) from BLS CPS. Breaks in a line indicate months
+            where the agency reported data as unavailable (for example, the October 2025 lapse in
+            appropriations).
+          </figcaption>
+        </figure>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="attribution">
+        <p>
+          Data source: U.S. Bureau of Labor Statistics (BLS) API · Retrieved:{' '}
+          {formatGeneratedAt(blsRetrievedAt)} UTC
+        </p>
+        <p class="disclaimer">
+          BLS.gov cannot vouch for the data or analyses derived from these data after the data
+          have been retrieved from BLS.gov.
+        </p>
+      </div>
+      <p class="build-meta">
+        Last pipeline export: {formatGeneratedAt(dashboardData.generated_at)} UTC · Built from
+        repo-committed DuckDB snapshots.
+      </p>
+    </footer>
+  </div>
+</Layout>
+
+<script id="chart-data" type="application/json" set:html={JSON.stringify(chartPayload)}></script>
+
+<script>
+  import Chart from 'chart.js/auto';
+
+  const dataEl = document.getElementById('chart-data');
+  const canvas = document.getElementById('unemployment-chart') as HTMLCanvasElement | null;
+
+  if (dataEl && canvas) {
+    const payload = JSON.parse(dataEl.textContent || '{}');
+
+    new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: payload.labels || [],
+        datasets: [
+          {
+            label: 'U-6 Broad Underutilization (%)',
+            data: payload.u6Values || [],
+            borderColor: '#b84a27',
+            backgroundColor: 'rgba(184, 74, 39, 0.08)',
+            borderWidth: 2.25,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.15,
+            spanGaps: false,
+          },
+          {
+            label: 'U-3 Official Unemployment (%)',
+            data: payload.u3Values || [],
+            borderColor: '#5b6b7c',
+            backgroundColor: 'rgba(91, 107, 124, 0.08)',
+            borderWidth: 2,
+            borderDash: [4, 3],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.15,
+            spanGaps: false,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false,
+        },
+        plugins: {
+          legend: {
+            position: 'top',
+            align: 'start',
+            labels: {
+              usePointStyle: true,
+              boxWidth: 8,
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const val = ctx.parsed.y;
+                return val === null
+                  ? `${ctx.dataset.label}: Data unavailable`
+                  : `${ctx.dataset.label}: ${val.toFixed(1)}%`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxTicksLimit: 10 },
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (value) => `${value}%`,
+            },
+            grid: {
+              color: '#ece9e0',
+            },
+          },
+        },
+      },
+    });
+  }
+</script>
+
+<style>
+  .page {
+    max-width: 62rem;
+    margin-inline: auto;
+    padding: clamp(1.5rem, 3vw, 3rem) 1.25rem 3rem;
+  }
+
+  .site-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.75rem;
+    margin-bottom: 2.25rem;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-block: 0 0.5rem;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 1.4rem + 2.2vw, 3rem);
+    margin-bottom: 0.75rem;
+  }
+
+  .lede {
+    font-size: 1.075rem;
+    color: var(--text-muted);
+    margin-block: 0;
+  }
+
+  .section-heading {
+    font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.75rem);
+    margin-bottom: 1.25rem;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1.25rem 1.35rem;
+  }
+
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .badge,
+  .status-tag {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--badge-bg);
+    color: var(--text-muted);
+  }
+
+  .card h3 {
+    font-size: 1.1rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .metric-value {
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 1.7rem + 1vw, 2.5rem);
+    font-weight: 600;
+    margin-block: 0.25rem 0.65rem;
+  }
+
+  .description {
+    font-size: 0.95rem;
+    color: var(--text-muted);
+    margin-block: 0 0.9rem;
+  }
+
+  .honesty-note {
+    border-top: 1px solid var(--border);
+    padding-top: 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  .honesty-note summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .honesty-note p {
+    margin-block: 0.5rem 0;
+    color: var(--text-muted);
+  }
+
+  .source-line {
+    font-size: 0.82rem;
+  }
+
+  .chart-figure {
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 1.25rem;
+  }
+
+  .chart-wrapper {
+    position: relative;
+    min-block-size: 20rem;
+    height: 22rem;
+  }
+
+  .chart-caption {
+    margin-top: 0.85rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .site-footer {
+    margin-top: 2.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .site-footer p {
+    margin: 0;
+  }
+
+  .attribution {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .disclaimer {
+    font-style: italic;
+  }
+</style>
