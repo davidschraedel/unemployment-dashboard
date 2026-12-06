@@ -33,14 +33,16 @@ _The guiding policy: the approach we take and the approaches we explicitly don't
 ## 5. Plan
 _The ordered steps that carry out the strategy._
 
-1. [Step 1]
-2. [Step 2]
-3. [Step 3]
+1. Build a thin end-to-end vertical slice (layout, DuckDB schema, 1–2 series, minimal Astro page, GitHub Pages deploy).
+2. Lock the 3–5 human questions and ingest the core v1 dataset (real joblessness, hiring vs. openings, real income/affordability, at least one distributional view, and separate HUD homelessness).
+3. Build the editorial Astro UI with counts + rates, distributions + averages, native `observation_date` badges, visible historical revisions, and explicit coverage-gap notes.
+4. Enable monthly scheduled GitHub Actions runs and verify that validation failures halt export/deploy and alert.
+5. Expand coverage with USDA food insecurity, Fed household debt/delinquencies, deeper distributional cuts, and optional skill-underemployment evaluation.
 
 ## 6. State
 _Where things actually stand right now, based on evidence (code, metrics, test results), not assumption._
 
-[1–3 sentences]
+Planning and project guardrails are in place (`AGENTS.md`, `aiDocs/`, `ai/roadmaps/`, and `.gitignore`), and no `pipeline/`, `data/`, or `web/` implementation code exists yet. The project is ready to start Phase 1 (the thin vertical slice).
 
 ---
 
@@ -48,16 +50,32 @@ _Where things actually stand right now, based on evidence (code, metrics, test r
 _An ASCII diagram explaining the whole ladder so a 5-year-old would understand it. If it can't be drawn simply, simplify the ladder._
 
 ```text
-[Problem] --> [Mission] --> [Vision]
-                 |
-            [Strategy] (how we play / how we don't)
-                 |
-              [Plan]   (step 1 -> step 2 -> ...)
-                 |
-              [State]  (where we are right now)
+[Problem]  Headline job numbers (U-3) hide who wants work, underemployment, low pay, and homelessness
+    |
+    v
+[Mission]  Build an honest, automated US economic well-being dashboard with visible data gaps
+    |
+    v
+[Vision]   Everyday people see if work, pay, and basic stability are actually improving
+    |
+    v
+[Strategy]
+  DO:    Outcomes > activity | Counts + rates + distributions | Native dates + revisions | Python -> DuckDB -> Astro
+  DON'T: Single headline U-3 | Cockpit chart clutter | Blending HUD & CPS | Heavy servers or manual upkeep
+    |
+    v
+[Plan]
+  1. Thin vertical slice (U-3/U-6 -> DuckDB -> Astro -> GitHub Pages)
+  2. Lock 3-5 human questions + core v1 data (jobs, pay, affordability, HUD homelessness)
+  3. Editorial Astro UI + revision markers + "what it misses" notes
+  4. Monthly GitHub Actions cron + fail-loud validation checks
+  5. Add USDA food insecurity, Fed household debt, & deeper distributions
+    |
+    v
+[State]    Phase 0 done (guardrails, plan & roadmap ready) --> Next: Start Phase 1 vertical slice
 ```
 
 ## Audit & Misalignments
 _Check the whole ladder: where does the Plan not serve the Strategy? Where does State show drift from the Plan?_
 
-- [None / list any gaps or drift]
+- None — `ai/roadmaps/2026-12-05_economic-wellbeing-dashboard_plan.md` (v0.2) now aligns with Strategy by shipping a thin vertical slice in Phase 1, including HUD homelessness and distributional views in v1 (Phase 2), and surfacing historical revisions in the Phase 3 UI.
